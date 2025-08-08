@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f1221"/>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/favicon.png">
+  <title>Tabata Timer</title>
+  <style>
+    :root{
+      --bg:#0f1221;--panel:#151935;--text:#f4f6ff;--muted:#aab0d6;--accent:#6ee7ff;--work:#19d27c;--rest:#ff5d73;--warn:#ffd166;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(1200px 600px at 20% -10%, #1b2047 0%, #0f1221 60%), #0f1221;color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+    .wrap{max-width:980px;margin:24px auto;padding:16px}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:12px}
+    h1{font-size:clamp(20px,2.8vw,28px);margin:0;font-weight:700;letter-spacing:.4px}
+    .card{background:var(--panel);border:1px solid rgba(255,255,255,.06);box-shadow:0 10px 30px rgba(0,0,0,.35);border-radius:18px}
+
+    .controls{display:grid;grid-template-columns:repeat(3,minmax(180px,1fr));gap:12px;padding:14px}
+    .field{display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.02);border-radius:14px;padding:12px;border:1px solid rgba(255,255,255,.05)}
+    .field label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .spin{display:flex;align-items:center;border:1px solid rgba(255,255,255,.08);border-radius:12px;overflow:hidden}
+    .spin input{flex:1;appearance:textfield;background:transparent;border:0;color:var(--text);padding:12px 10px;font-size:18px;text-align:center}
+    .spin button{background:transparent;border:0;color:var(--text);font-size:18px;width:44px;height:44px;cursor:pointer}
+    .spin button:hover{background:rgba(255,255,255,.06)}
+
+    .opts{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:0 14px 14px}
+    .opt{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.05);padding:10px 12px;border-radius:12px}
+    .opt input[type="checkbox"]{width:18px;height:18px}
+    .opt input[type="range"]{width:160px}
+
+    .display{margin-top:16px;display:grid;grid-template-columns:1.2fr .8fr;gap:16px}
+
+    .screen{padding:18px;display:grid;gap:12px}
+    .phase{display:flex;align-items:center;justify-content:space-between}
+    .phase span{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em}
+    .phase .badge{padding:6px 10px;border-radius:999px;font-weight:700;font-size:12px}
+    .badge.work{background:color-mix(in oklab, var(--work) 30%, transparent);border:1px solid color-mix(in oklab, var(--work) 55%, transparent);color:#d6ffea}
+    .badge.rest{background:color-mix(in oklab, var(--rest) 30%, transparent);border:1px solid color-mix(in oklab, var(--rest) 55%, transparent);color:#ffe1e6}
+
+    .timer{display:grid;place-items:center;border-radius:16px;background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.01));border:1px solid rgba(255,255,255,.06);padding:18px}
+    .time{font-size:clamp(48px,10vw,120px);font-variant-numeric:tabular-nums;line-height:1;margin:6px 0 10px;font-weight:800}
+    .sub{display:flex;gap:16px;color:var(--muted);font-size:14px;justify-content:center}
+
+    .progress{height:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+    .bar{height:100%;width:0%}
+    .bar.work{background:linear-gradient(90deg, var(--work), #07b86a)}
+    .bar.rest{background:linear-gradient(90deg, var(--rest), #ff2e50)}
+
+    .actions{display:flex;gap:10px;flex-wrap:wrap}
+    .btn{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:var(--text);padding:12px 16px;border-radius:12px;cursor:pointer;font-weight:700;letter-spacing:.2px}
+    .btn:hover{background:rgba(255,255,255,.08)}
+    .btn.primary{background:var(--accent);color:#00131a;border-color:transparent}
+    .btn.primary:hover{filter:brightness(1.05)}
+    .btn.danger{background:#ff6470;color:#33060a;border-color:transparent}
+
+    .side{padding:18px;display:grid;gap:16px}
+    .meta{display:grid;gap:8px}
+    .row{display:flex;justify-content:space-between;color:var(--muted)}
+    .row strong{color:var(--text)}
+
+    footer{margin-top:16px;color:var(--muted);font-size:12px;text-align:center}
+    code.kbd{background:#11142a;border:1px solid rgba(255,255,255,.08);padding:2px 6px;border-radius:6px;color:#cfe1ff}
+
+    @media (max-width:820px){
+      .display{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Tabata Timer</h1>
+    </header>
+
+    <section class="card">
+      <div class="controls">
+        <div class="field">
+          <label for="work">Work (seconds)</label>
+          <div class="spin">
+            <button aria-label="decrease" data-step="-1" data-target="work">–</button>
+            <input id="work" type="number" min="1" max="600" value="20"/>
+            <button aria-label="increase" data-step="1" data-target="work">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="rest">Rest (seconds)</label>
+          <div class="spin">
+            <button aria-label="decrease" data-step="-1" data-target="rest">–</button>
+            <input id="rest" type="number" min="0" max="600" value="10"/>
+            <button aria-label="increase" data-step="1" data-target="rest">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="rounds">Rounds</label>
+          <div class="spin">
+            <button aria-label="decrease" data-step="-1" data-target="rounds">–</button>
+            <input id="rounds" type="number" min="1" max="99" value="8"/>
+            <button aria-label="increase" data-step="1" data-target="rounds">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="opts">
+        <label class="opt"><input id="countdown" type="checkbox" checked/> 3s countdown</label>
+        <label class="opt"><input id="sounds" type="checkbox" checked/> Beeps</label>
+        <label class="opt">Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.35"></label>
+        <button class="btn" id="save">Save default</button>
+        <button class="btn" id="load">Load default</button>
+      </div>
+    </section>
+
+    <section class="display">
+      <div class="card screen" id="screen">
+        <div class="phase"><span>Current phase</span><span class="badge work" id="phaseBadge">Work</span></div>
+        <div class="timer">
+          <div class="time" id="time">00:20</div>
+          <div class="sub"><span id="roundInfo">Round 1 / 8</span><span id="status">Ready</span></div>
+        </div>
+        <div class="progress" aria-label="phase progress"><div class="bar work" id="bar"></div></div>
+        <div class="actions">
+          <button class="btn primary" id="start">Start</button>
+          <button class="btn" id="pause">Pause</button>
+          <button class="btn" id="resume" hidden>Resume</button>
+          <button class="btn danger" id="reset">Reset</button>
+        </div>
+      </div>
+
+      <aside class="card side">
+        <div class="meta">
+          <div class="row"><span>Total workout</span><strong id="total">04:00</strong></div>
+          <div class="row"><span>Per round</span><strong id="perRound">00:30</strong></div>
+          <div class="row"><span>Elapsed</span><strong id="elapsed">00:00</strong></div>
+          <div class="row"><span>Remaining</span><strong id="remaining">04:00</strong></div>
+        </div>
+        <div>
+          <small>Shortcuts: <code class="kbd">Space</code> start/pause, <code class="kbd">R</code> reset.</small>
+        </div>
+      </aside>
+    </section>
+
+    <footer>
+      Built as a single-file app. Your settings are saved locally.
+    </footer>
+  </div>
+
+<script>
+(function(){
+  // Register service worker for PWA/offline
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js');
+    });
+  }
+
+  // Elements
+  const el = (id)=>document.getElementById(id);
+  const workI = el('work');
+  const restI = el('rest');
+  const roundsI = el('rounds');
+  const countdownC = el('countdown');
+  const soundsC = el('sounds');
+  const volR = el('volume');
+
+  const timeEl = el('time');
+  const phaseBadge = el('phaseBadge');
+  const statusEl = el('status');
+  const roundInfo = el('roundInfo');
+  const bar = el('bar');
+  const totalEl = el('total');
+  const perRoundEl = el('perRound');
+  const elapsedEl = el('elapsed');
+  const remainingEl = el('remaining');
+
+  const startBtn = el('start');
+  const pauseBtn = el('pause');
+  const resumeBtn = el('resume');
+  const resetBtn = el('reset');
+  const saveBtn = el('save');
+  const loadBtn = el('load');
+
+  const screen = el('screen');
+
+  // Audio (WebAudio beep)
+  let audioCtx = null;
+  function ensureAudio(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }
+  function beep(freq=880, duration=0.12, type='sine', gain=0.25){
+    if(!soundsC.checked) return;
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.value = Math.max(0, Math.min(1, gain * parseFloat(volR.value)));
+    o.connect(g).connect(audioCtx.destination);
+    o.start();
+    setTimeout(()=>{o.stop();o.disconnect();g.disconnect();}, duration*1000);
+  }
+  function chirp(){ beep(1200,0.09,'square',0.35); setTimeout(()=>beep(1600,0.10,'square',0.35),110); }
+  function lowBeep(){ beep(440,0.13,'sine',0.25); }
+
+  // Utils
+  const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+  const fmt=(s)=>{
+    s=Math.max(0,Math.round(s));
+    const m = Math.floor(s/60); const sec = s%60;
+    return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+  }
+
+  const state = {
+    phase:'work', // 'work' | 'rest' | 'countdown' | 'done'
+    round:1,
+    tLeft:20, // seconds remaining in current phase
+    running:false,
+    startTs:null,
+    pauseAccum:0,
+    elapsed:0,
+    timerId:null,
+  };
+
+  // Settings persistence
+  const KEY='tabataSettings.v1';
+  function readSettings(){
+    const s = localStorage.getItem(KEY);
+    if(!s) return null;
+    try{return JSON.parse(s);}catch{return null}
+  }
+  function writeSettings(){
+    const data={work:+workI.value, rest:+restI.value, rounds:+roundsI.value, countdown:countdownC.checked, sounds:soundsC.checked, volume:+volR.value};
+    localStorage.setItem(KEY, JSON.stringify(data));
+  }
+  function applySettings(data){
+    if(!data) return;
+    workI.value = clamp(+data.work||20,1,600);
+    restI.value = clamp(+data.rest||10,0,600);
+    roundsI.value = clamp(+data.rounds||8,1,99);
+    countdownC.checked = !!data.countdown;
+    soundsC.checked = !!data.sounds;
+    volR.value = data.volume!=null? data.volume: 0.35;
+    updateDerived();
+    reset(true);
+  }
+
+  // Derived metrics
+  function updateDerived(){
+    const work=+workI.value, rest=+restI.value, rounds=+roundsI.value;
+    const perRound = work + (rounds>1? rest: (rounds===1? rest: rest));
+    perRoundEl.textContent = fmt(work+rest);
+    const total = rounds*(work+rest) - (rest) + (rest); // simpler: rounds*(work+rest)
+    const ttl = rounds*(work+rest);
+    totalEl.textContent = fmt(ttl);
+    remainingEl.textContent = fmt(ttl - state.elapsed);
+    roundInfo.textContent = `Round ${state.round} / ${rounds}`;
+    // Update progress bar color by phase
+    bar.classList.toggle('work', state.phase==='work');
+    bar.classList.toggle('rest', state.phase==='rest');
+  }
+
+  // Phase control
+  function setPhase(p){
+    state.phase=p;
+    phaseBadge.textContent = p==='work'? 'Work': p==='rest'? 'Rest' : p==='countdown'? 'Get Ready' : 'Done';
+    phaseBadge.className = 'badge ' + (p==='work' ? 'work' : p==='rest' ? 'rest' : '');
+    screen.style.outline = p==='work' ? '2px solid color-mix(in oklab, var(--work) 70%, transparent)'
+      : p==='rest'? '2px solid color-mix(in oklab, var(--rest) 70%, transparent)'
+      : '1px solid rgba(255,255,255,.06)';
+    bar.classList.toggle('work', p==='work');
+    bar.classList.toggle('rest', p==='rest');
+  }
+
+  function nextPhase(){
+    const work=+workI.value, rest=+restI.value, rounds=+roundsI.value;
+    if(state.phase==='countdown'){
+      setPhase('work');
+      state.tLeft = work; chirp();
+      return;
+    }
+    if(state.phase==='work'){
+      if(rest>0){ setPhase('rest'); state.tLeft = rest; lowBeep(); }
+      else{ // skip rest
+        if(state.round >= rounds){ finish(); return; }
+        state.round++; setPhase('work'); state.tLeft = work; chirp();
+      }
+      return;
+    }
+    if(state.phase==='rest'){
+      if(state.round >= rounds){ finish(); return; }
+      state.round++; setPhase('work'); state.tLeft = work; chirp();
+      return;
+    }
+  }
+
+  function finish(){
+    state.phase='done';
+    statusEl.textContent='Complete';
+    timeEl.textContent='00:00';
+    bar.style.width='100%';
+    for(let i=0;i<3;i++) setTimeout(()=>chirp(), i*180);
+    stopTimer();
+  }
+
+  // Timer engine (RAF based)
+  function startTimer(){
+    if(state.running) return;
+    const work=+workI.value, rest=+restI.value, rounds=+roundsI.value;
+
+    // Initialize phase
+    if(countdownC.checked && (state.phase==='work' && state.round===1 && state.elapsed===0)){
+      setPhase('countdown');
+      state.tLeft=3; statusEl.textContent='Get Ready';
+    } else if(state.phase==='done' || state.elapsed===0){
+      setPhase('work'); state.tLeft=work; statusEl.textContent='Working';
+    }
+
+    state.running=true; startBtn.disabled=true; resumeBtn.hidden=true; pauseBtn.hidden=false;
+
+    let prevTs = performance.now();
+    function tick(ts){
+      if(!state.running) return; // paused/stopped
+      const dt = (ts - prevTs)/1000; prevTs = ts;
+      state.tLeft -= dt; if(state.tLeft < 0) state.tLeft = 0;
+
+      // Update elapsed/remaining
+      const ttl = (+workI.value + +restI.value) * +roundsI.value;
+      state.elapsed += dt; if(state.elapsed>ttl) state.elapsed = ttl;
+
+      render();
+
+      if(state.tLeft <= 0){ nextPhase(); prevTs = performance.now(); }
+      state.timerId = requestAnimationFrame(tick);
+    }
+    state.timerId = requestAnimationFrame(tick);
+  }
+
+  function stopTimer(){
+    state.running=false;
+    startBtn.disabled=false; pauseBtn.hidden=true; resumeBtn.hidden=true;
+    if(state.timerId) cancelAnimationFrame(state.timerId);
+  }
+
+  function pauseTimer(){
+    if(!state.running) return; state.running=false; statusEl.textContent='Paused';
+    pauseBtn.hidden=true; resumeBtn.hidden=false; startBtn.disabled=true;
+  }
+
+  function resumeTimer(){
+    if(state.running) return; statusEl.textContent = state.phase==='work'? 'Working' : state.phase==='rest'? 'Resting' : 'Get Ready';
+    startTimer(); resumeBtn.hidden=true; pauseBtn.hidden=false; startBtn.disabled=true;
+  }
+
+  function reset(keepSettings=false){
+    stopTimer();
+    state.phase='work'; state.round=1; state.tLeft=+workI.value; state.elapsed=0; statusEl.textContent='Ready';
+    render();
+    if(!keepSettings) writeSettings();
+  }
+
+  // Render
+  function render(){
+    const work=+workI.value, rest=+restI.value, rounds=+roundsI.value;
+    // Phase time & progress bar
+    timeEl.textContent = fmt(state.tLeft);
+    roundInfo.textContent = `Round ${state.round} / ${rounds}`;
+    statusEl.textContent = state.phase==='work'? 'Working' : state.phase==='rest'? 'Resting' : state.phase==='countdown'? 'Get Ready' : 'Complete';
+
+    setPhase(state.phase); // updates badge + styles
+
+    const phaseTotal = state.phase==='work'? work : state.phase==='rest'? rest : 3;
+    const pct = phaseTotal>0 ? (1 - (state.tLeft/phaseTotal)) * 100 : 100;
+    bar.style.width = `${clamp(pct,0,100)}%`;
+
+    // Totals
+    const ttl = (work+rest)*rounds; // simple total including final rest; acceptable for display
+    elapsedEl.textContent = fmt(state.elapsed);
+    remainingEl.textContent = fmt(Math.max(0, ttl - state.elapsed));
+    totalEl.textContent = fmt(ttl);
+    perRoundEl.textContent = fmt(work+rest);
+  }
+
+  // Events
+  startBtn.addEventListener('click', startTimer);
+  pauseBtn.addEventListener('click', pauseTimer);
+  resumeBtn.addEventListener('click', resumeTimer);
+  resetBtn.addEventListener('click', ()=>reset());
+
+  document.addEventListener('keydown', (e)=>{
+    if(e.code==='Space'){ e.preventDefault(); state.running? pauseTimer(): startTimer(); }
+    if(e.key==='r' || e.key==='R'){ reset(); }
+  });
+
+  document.querySelectorAll('.spin button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const target = document.getElementById(btn.dataset.target);
+      const step = parseInt(btn.dataset.step,10) || 1;
+      target.value = clamp(parseInt(target.value||0,10)+step, target.min?+target.min:0, target.max?+target.max:9999);
+      updateDerived(); render();
+    });
+  });
+
+  [workI,restI,roundsI,volR].forEach(i=> i.addEventListener('input', ()=>{ updateDerived(); render(); }));
+  [countdownC,soundsC].forEach(i=> i.addEventListener('change', ()=>{ writeSettings(); }));
+
+  saveBtn.addEventListener('click', ()=>{ writeSettings(); saveBtn.textContent='Saved'; setTimeout(()=>saveBtn.textContent='Save default',1200); });
+  loadBtn.addEventListener('click', ()=>{ applySettings(readSettings()); loadBtn.textContent='Loaded'; setTimeout(()=>loadBtn.textContent='Load default',1200); });
+
+  // Init
+  const stored = readSettings();
+  if(stored) applySettings(stored); else updateDerived();
+  reset(true);
+})();
+</script>
+</body>
+</html>
